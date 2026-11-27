@@ -269,6 +269,64 @@
         <p>Regulariza Excellington • Ferramenta Integrada de Gestão Imobiliária e Patrimonial</p>
     </footer>
 
+    <!-- MODAL: DUPLICAR / TRANSFERIR IMÓVEL OU ATIVIDADE -->
+    <div id="duplicateModal" class="fixed inset-0 bg-black/85 hidden items-center justify-center p-3 sm:p-4 z-50">
+        <div class="bg-[#1e1e1e] border border-gray-800 rounded-xl p-5 sm:p-6 w-full max-w-md space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto custom-scrollbar">
+            <div class="flex justify-between items-center border-b border-gray-800 pb-3">
+                <h3 id="duplicateModalTitle" class="text-base font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-copy text-blue-400"></i> Duplicar Registro
+                </h3>
+                <button onclick="closeDuplicateModal()" class="text-gray-400 hover:text-white p-1"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            
+            <form onsubmit="handleDuplicateSubmit(event)" class="space-y-3.5 text-xs">
+                <div>
+                    <label id="lblDuplicateName" class="block text-gray-400 mb-1">Nome da Cópia:</label>
+                    <input type="text" id="inputDuplicateTitle" required class="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500">
+                </div>
+
+                <!-- CAMPOS EXTRAS APENAS PARA CÓPIA DE IMÓVEL -->
+                <div id="duplicateImovelFields" class="space-y-3">
+                    <div>
+                        <label class="block text-gray-400 mb-1">Endereço Completo:</label>
+                        <input type="text" id="inputDuplicateAddress" placeholder="Opcional" class="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500">
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-gray-400 mb-1">Matrícula / Transcrição:</label>
+                            <input type="text" id="inputDuplicateMatricula" placeholder="Opcional" class="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-gray-400 mb-1">Aba de Destino:</label>
+                            <select id="inputDuplicateTargetTab" class="w-full bg-[#2a2a2a] border border-gray-700 rounded-lg p-2.5 text-white focus:outline-none focus:border-blue-500">
+                                <!-- Preenchido via JS com as abas -->
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-[#252525] border border-gray-800 p-3 rounded-lg space-y-2">
+                    <p class="text-gray-300 font-semibold">Status dos passos na cópia:</p>
+                    <label class="flex items-center space-x-2 cursor-pointer text-gray-300">
+                        <input type="radio" name="duplicateStatusMode" value="reset" checked class="text-blue-600 focus:ring-0">
+                        <span>Reiniciar todos os passos como <strong>Pendente</strong> (Recomendado)</span>
+                    </label>
+                    <label class="flex items-center space-x-2 cursor-pointer text-gray-300">
+                        <input type="radio" name="duplicateStatusMode" value="keep" class="text-blue-600 focus:ring-0">
+                        <span>Manter os status e observações originais</span>
+                    </label>
+                </div>
+
+                <div class="flex justify-end space-x-2 pt-2 border-t border-gray-800">
+                    <button type="button" onclick="closeDuplicateModal()" class="px-4 py-2 bg-gray-700 text-gray-300 rounded-lg font-medium hover:bg-gray-600">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-500 flex items-center gap-1.5">
+                        <i class="fa-solid fa-copy"></i> Confirmar Cópia
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- MODAL: OPÇÕES DE IMPORTAÇÃO (JUNTA OU SUBSTITUIR) -->
     <div id="importOptionsModal" class="fixed inset-0 bg-black/85 hidden items-center justify-center p-3 sm:p-4 z-50">
         <div class="bg-[#1e1e1e] border border-gray-800 rounded-xl p-5 sm:p-6 w-full max-w-md space-y-4 shadow-2xl">
@@ -495,7 +553,8 @@
         let selectedImovelId = null;
         let selectedActivityId = null;
         let isAppForcedBlocked = false;
-        let pendingImportData = null; // Armazena dados temporariamente para o modal de escolha
+        let pendingImportData = null;
+        let duplicatingTarget = null;
 
         const tabTitles = {
             regularizacao: 'Regularização de Imóvel',
@@ -617,6 +676,136 @@
             updateExecutiveDashboard();
         }
 
+        // LÓGICA DE DUPLICAÇÃO E TRANSFERÊNCIA ENTRE ABAS
+        function populateDuplicateTargetTabs() {
+            const select = document.getElementById('inputDuplicateTargetTab');
+            if (!select) return;
+            select.innerHTML = '';
+            Object.keys(tabTitles).forEach(tabKey => {
+                const opt = document.createElement('option');
+                opt.value = tabKey;
+                opt.innerText = tabKey === activeTab ? `${tabTitles[tabKey]} (Aba Atual)` : tabTitles[tabKey];
+                if (tabKey === activeTab) opt.selected = true;
+                select.appendChild(opt);
+            });
+        }
+
+        function openDuplicateImovel(id, e) {
+            e.stopPropagation();
+            const imovel = appData.find(i => i.id === id);
+            if (!imovel) return;
+
+            duplicatingTarget = { type: 'imovel', id };
+            document.getElementById('duplicateModalTitle').innerHTML = `<i class="fa-solid fa-copy text-blue-400"></i> Duplicar / Transferir Imóvel`;
+            document.getElementById('lblDuplicateName').innerText = 'Nome do Novo Imóvel:';
+            document.getElementById('inputDuplicateTitle').value = `${imovel.title} (Cópia)`;
+            document.getElementById('inputDuplicateAddress').value = imovel.address || '';
+            document.getElementById('inputDuplicateMatricula').value = imovel.matricula || '';
+            
+            populateDuplicateTargetTabs();
+            document.getElementById('duplicateImovelFields').classList.remove('hidden');
+            document.querySelector('input[name="duplicateStatusMode"][value="reset"]').checked = true;
+
+            document.getElementById('duplicateModal').classList.remove('hidden');
+            document.getElementById('duplicateModal').classList.add('flex');
+        }
+
+        function openDuplicateActivity(id, e) {
+            e.stopPropagation();
+            const imovel = appData.find(i => i.id === selectedImovelId);
+            const act = imovel ? imovel.activities.find(a => a.id === id) : null;
+            if (!act) return;
+
+            duplicatingTarget = { type: 'activity', id };
+            document.getElementById('duplicateModalTitle').innerHTML = `<i class="fa-solid fa-copy text-blue-400"></i> Duplicar Atividade`;
+            document.getElementById('lblDuplicateName').innerText = 'Título da Nova Atividade:';
+            document.getElementById('inputDuplicateTitle').value = `${act.title} (Cópia)`;
+            
+            document.getElementById('duplicateImovelFields').classList.add('hidden');
+            document.querySelector('input[name="duplicateStatusMode"][value="reset"]').checked = true;
+
+            document.getElementById('duplicateModal').classList.remove('hidden');
+            document.getElementById('duplicateModal').classList.add('flex');
+        }
+
+        function closeDuplicateModal() {
+            document.getElementById('duplicateModal').classList.add('hidden');
+            document.getElementById('duplicateModal').classList.remove('flex');
+            duplicatingTarget = null;
+        }
+
+        function handleDuplicateSubmit(e) {
+            e.preventDefault();
+            if (!duplicatingTarget) return;
+
+            const newTitle = document.getElementById('inputDuplicateTitle').value.trim();
+            if (!newTitle) return;
+
+            const statusMode = document.querySelector('input[name="duplicateStatusMode"]:checked').value;
+            const now = Date.now();
+
+            if (duplicatingTarget.type === 'imovel') {
+                const origImovel = appData.find(i => i.id === duplicatingTarget.id);
+                if (origImovel) {
+                    const newAddress = document.getElementById('inputDuplicateAddress').value.trim();
+                    const newMatricula = document.getElementById('inputDuplicateMatricula').value.trim();
+                    const targetTabKey = document.getElementById('inputDuplicateTargetTab').value;
+
+                    const clonedActivities = (origImovel.activities || []).map((act, aIdx) => ({
+                        id: `act-${now}-${aIdx}-${Math.floor(Math.random()*1000)}`,
+                        title: act.title,
+                        steps: (act.steps || []).map((stp, sIdx) => ({
+                            id: `stp-${now}-${aIdx}-${sIdx}-${Math.floor(Math.random()*1000)}`,
+                            title: stp.title,
+                            status: statusMode === 'reset' ? 'Pendente' : stp.status,
+                            notes: statusMode === 'reset' ? '' : (stp.notes || '')
+                        }))
+                    }));
+
+                    const newImovelObj = {
+                        id: `imv-${now}`,
+                        title: newTitle,
+                        address: newAddress,
+                        matricula: newMatricula,
+                        type: origImovel.type || unitTypes[0],
+                        activities: clonedActivities
+                    };
+
+                    if (targetTabKey === activeTab) {
+                        appData.push(newImovelObj);
+                        saveAppData();
+                    } else {
+                        const rawTarget = localStorage.getItem(DATA_KEY_PREFIX + targetTabKey);
+                        let targetTabData = rawTarget ? JSON.parse(rawTarget) : (defaultTabsData[targetTabKey] || []);
+                        targetTabData.push(newImovelObj);
+                        localStorage.setItem(DATA_KEY_PREFIX + targetTabKey, JSON.stringify(targetTabData));
+                        alert(`Imóvel copiado com sucesso para a aba "${tabTitles[targetTabKey]}"!`);
+                    }
+                }
+            } else if (duplicatingTarget.type === 'activity') {
+                const imovel = appData.find(i => i.id === selectedImovelId);
+                const origAct = imovel ? imovel.activities.find(a => a.id === duplicatingTarget.id) : null;
+                if (imovel && origAct) {
+                    const clonedSteps = (origAct.steps || []).map((stp, sIdx) => ({
+                        id: `stp-${now}-${sIdx}-${Math.floor(Math.random()*1000)}`,
+                        title: stp.title,
+                        status: statusMode === 'reset' ? 'Pendente' : stp.status,
+                        notes: statusMode === 'reset' ? '' : (stp.notes || '')
+                    }));
+
+                    imovel.activities.push({
+                        id: `act-${now}`,
+                        title: newTitle,
+                        steps: clonedSteps
+                    });
+                    saveAppData();
+                }
+            }
+
+            closeDuplicateModal();
+            renderView();
+        }
+
         function exportDataJSON() {
             saveAppData();
             const allData = {};
@@ -686,7 +875,6 @@
             if (!pendingImportData) return;
             const parsed = pendingImportData;
 
-            // Importação de Tipos de Unidades e Usuário
             if (parsed.unitTypes && Array.isArray(parsed.unitTypes)) {
                 if (mode === 'replace') {
                     unitTypes = parsed.unitTypes;
@@ -703,7 +891,6 @@
                 document.getElementById('profileUsernameDisplay').innerText = parsed.username;
             }
 
-            // Normalização das Estruturas das Abas
             const importedTabs = parsed.allTabsData || { regularizacao: parsed.appData || [] };
 
             Object.keys(tabTitles).forEach(tab => {
@@ -712,7 +899,6 @@
                 if (mode === 'replace') {
                     localStorage.setItem(DATA_KEY_PREFIX + tab, JSON.stringify(incomingImoveis));
                 } else {
-                    // MODO MESCLAR (JUNTA SEM APAGAR)
                     const rawExisting = localStorage.getItem(DATA_KEY_PREFIX + tab);
                     let existingImoveis = rawExisting ? JSON.parse(rawExisting) : [];
 
@@ -720,12 +906,10 @@
                         const matchIdx = existingImoveis.findIndex(e => e.id === incImv.id || e.title.trim().toLowerCase() === incImv.title.trim().toLowerCase());
                         
                         if (matchIdx >= 0) {
-                            // Imóvel já existe: mescla atividades
                             const targetImv = existingImoveis[matchIdx];
                             incImv.activities.forEach(incAct => {
                                 const actMatch = targetImv.activities.find(a => a.id === incAct.id || a.title.trim().toLowerCase() === incAct.title.trim().toLowerCase());
                                 if (actMatch) {
-                                    // Mescla Passos
                                     incAct.steps.forEach(incStp => {
                                         const stpMatch = actMatch.steps.find(s => s.id === incStp.id || s.title.trim().toLowerCase() === incStp.title.trim().toLowerCase());
                                         if (stpMatch) {
@@ -740,7 +924,6 @@
                                 }
                             });
                         } else {
-                            // Imóvel novo: acrescenta à lista
                             existingImoveis.push(incImv);
                         }
                     });
@@ -876,6 +1059,7 @@
                     
                     card.innerHTML = `
                         <div class="absolute top-2.5 right-2.5 flex space-x-1 opacity-90 sm:opacity-80 group-hover:opacity-100">
+                            <button onclick="openDuplicateImovel('${imovel.id}', event)" class="text-gray-400 hover:text-blue-400 p-1" title="Duplicar ou Transferir Imóvel"><i class="fa-solid fa-copy text-xs"></i></button>
                             <button onclick="openEditImovel('${imovel.id}', event)" class="text-gray-400 hover:text-amber-400 p-1" title="Editar Imóvel"><i class="fa-solid fa-pen text-xs"></i></button>
                             <button onclick="deleteImovel('${imovel.id}', event)" class="text-gray-400 hover:text-red-400 p-1" title="Excluir Imóvel"><i class="fa-solid fa-trash text-xs"></i></button>
                         </div>
@@ -919,6 +1103,7 @@
                     
                     card.innerHTML = `
                         <div class="absolute top-2.5 right-2.5 flex space-x-1 opacity-90 sm:opacity-80 group-hover:opacity-100">
+                            <button onclick="openDuplicateActivity('${act.id}', event)" class="text-gray-400 hover:text-blue-400 p-1" title="Duplicar Atividade (com passos)"><i class="fa-solid fa-copy text-xs"></i></button>
                             <button onclick="openEditActivity('${act.id}', event)" class="text-gray-400 hover:text-amber-400 p-1" title="Editar Atividade"><i class="fa-solid fa-pen text-xs"></i></button>
                             <button onclick="deleteActivity('${act.id}', event)" class="text-gray-400 hover:text-red-400 p-1" title="Excluir Atividade"><i class="fa-solid fa-trash text-xs"></i></button>
                         </div>
