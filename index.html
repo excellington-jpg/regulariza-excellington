@@ -240,7 +240,7 @@
 
         <!-- PAINEL CENTRAL EM CÍRCULOS (NODES) -->
         <section class="bg-[#1e1e1e] border border-gray-800 rounded-2xl p-4 sm:p-6 md:p-8 flex-1 flex flex-col min-h-[400px] w-full overflow-hidden">
-            <div class="mb-4 sm:mb-6 flex flex-col lg:flex-row justify-between items-start lg:items-center border-b border-gray-800 pb-4 gap-3">
+            <div class="mb-4 flex flex-col lg:flex-row justify-between items-start lg:items-center border-b border-gray-800 pb-4 gap-3">
                 <div>
                     <h2 class="text-base sm:text-xl font-bold text-white flex items-center gap-2" id="currentViewTitle">
                         <i class="fa-solid fa-city text-blue-500"></i> Imóveis Registados
@@ -253,6 +253,30 @@
                     <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span> Em Andamento</span>
                     <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0"></span> Em Exigência</span>
                     <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0"></span> Concluído</span>
+                </div>
+            </div>
+
+            <!-- BARRA DE PESQUISA E FILTRO POR STATUS -->
+            <div class="mb-4 sm:mb-6 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 bg-[#171a21] border border-[#2a2f3d] p-2.5 rounded-xl">
+                <div class="relative flex-1 flex items-center">
+                    <i class="fa-solid fa-magnifying-glass text-gray-400 text-xs absolute left-3 pointer-events-none"></i>
+                    <input type="text" id="searchFilterInput" oninput="applySearchFilter()" placeholder="Pesquisar..." class="w-full bg-[#252525] border border-gray-700 rounded-lg pl-8 pr-8 py-2 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 transition">
+                    <button id="clearSearchBtn" onclick="clearSearchFilter()" class="hidden absolute right-2.5 text-gray-400 hover:text-white p-1" title="Limpar pesquisa">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+                
+                <div class="flex items-center gap-2 shrink-0">
+                    <select id="statusFilterSelect" onchange="applySearchFilter()" class="w-full sm:w-auto bg-[#252525] border border-gray-700 rounded-lg px-3 py-2 text-xs text-gray-200 focus:outline-none focus:border-blue-500">
+                        <option value="ALL">Todos os Status</option>
+                        <option value="Pendente">Pendente</option>
+                        <option value="Em Andamento">Em Andamento</option>
+                        <option value="Em Exigência">Em Exigência</option>
+                        <option value="Concluído">Concluído</option>
+                    </select>
+                    <span id="filterCounterBadge" class="text-[11px] text-gray-400 bg-[#252525] border border-gray-800 px-2.5 py-2 rounded-lg whitespace-nowrap font-medium">
+                        0 itens
+                    </span>
                 </div>
             </div>
 
@@ -555,6 +579,8 @@
         let isAppForcedBlocked = false;
         let pendingImportData = null;
         let duplicatingTarget = null;
+        let searchQuery = '';
+        let statusFilter = 'ALL';
 
         const tabTitles = {
             regularizacao: 'Regularização de Imóvel',
@@ -644,12 +670,53 @@
             });
         };
 
+        // LÓGICA DE PESQUISA E FILTROS
+        function normalizeText(str) {
+            return (str || '').toString().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        }
+
+        function resetFilters() {
+            searchQuery = '';
+            statusFilter = 'ALL';
+            const searchInput = document.getElementById('searchFilterInput');
+            const statusSelect = document.getElementById('statusFilterSelect');
+            const clearBtn = document.getElementById('clearSearchBtn');
+            if (searchInput) searchInput.value = '';
+            if (statusSelect) statusSelect.value = 'ALL';
+            if (clearBtn) clearBtn.classList.add('hidden');
+        }
+
+        function applySearchFilter() {
+            const searchInput = document.getElementById('searchFilterInput');
+            const statusSelect = document.getElementById('statusFilterSelect');
+            const clearBtn = document.getElementById('clearSearchBtn');
+
+            searchQuery = searchInput ? searchInput.value : '';
+            statusFilter = statusSelect ? statusSelect.value : 'ALL';
+
+            if (clearBtn) {
+                if (searchQuery.trim().length > 0) clearBtn.classList.remove('hidden');
+                else clearBtn.classList.add('hidden');
+            }
+            renderView();
+        }
+
+        function clearSearchFilter() {
+            const searchInput = document.getElementById('searchFilterInput');
+            if (searchInput) {
+                searchInput.value = '';
+                searchInput.focus();
+            }
+            applySearchFilter();
+        }
+
         function switchTab(tabKey) {
             saveAppData(); 
             activeTab = tabKey;
             currentLevel = 1;
             selectedImovelId = null;
             selectedActivityId = null;
+            resetFilters();
 
             document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
             const activeBtn = document.getElementById(`tab-${tabKey}`);
@@ -937,6 +1004,7 @@
             currentLevel = 1;
             selectedImovelId = null;
             selectedActivityId = null;
+            resetFilters();
             renderView();
             alert(mode === 'merge' ? "Dados mesclados e integrados com sucesso!" : "Dados substituídos com sucesso!");
         }
@@ -1032,6 +1100,28 @@
             document.getElementById('statPerformanceBar').style.width = `${avgPerformance}%`;
         }
 
+        function renderEmptyFilterState(container, totalBeforeFilter, entityLabel) {
+            if (totalBeforeFilter === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center py-10 text-center text-gray-500">
+                        <i class="fa-solid fa-folder-open text-3xl mb-2 opacity-50"></i>
+                        <p class="text-xs font-medium">Nenhum(a) ${entityLabel} cadastrado(a) ainda.</p>
+                        <p class="text-[11px] mt-1">Clique no botão azul acima para adicionar o primeiro registro.</p>
+                    </div>
+                `;
+            } else {
+                container.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center py-10 text-center text-gray-400">
+                        <i class="fa-solid fa-filter-circle-xmark text-3xl mb-2 text-blue-400/60"></i>
+                        <p class="text-xs font-medium">Nenhum(a) ${entityLabel} encontrado(a) com os filtros atuais.</p>
+                        <button onclick="resetFilters(); renderView();" class="mt-3 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-blue-400 border border-gray-700 rounded-lg text-xs transition">
+                            Limpar Filtros
+                        </button>
+                    </div>
+                `;
+            }
+        }
+
         function renderView() {
             updateExecutiveDashboard();
 
@@ -1041,7 +1131,10 @@
             const subtitleEl = document.getElementById('currentViewSubtitle');
             const btnBack = document.getElementById('btnBackNode');
             const lblAdd = document.getElementById('lblAddBtn');
+            const searchInput = document.getElementById('searchFilterInput');
+            const counterBadge = document.getElementById('filterCounterBadge');
 
+            const normQuery = normalizeText(searchQuery.trim());
             container.innerHTML = '';
 
             if (currentLevel === 1) {
@@ -1051,8 +1144,26 @@
                 btnBack.classList.add('hidden');
                 btnBack.classList.remove('flex');
                 lblAdd.innerText = 'Novo Imóvel';
+                if (searchInput) searchInput.placeholder = 'Pesquisar imóvel por nome, tipo, endereço ou matrícula...';
 
-                appData.forEach(imovel => {
+                const filteredImoveis = appData.filter(imovel => {
+                    const stat = calculateStatus(imovel);
+                    const matchesStatus = statusFilter === 'ALL' || stat.text === statusFilter;
+                    if (!matchesStatus) return false;
+                    if (!normQuery) return true;
+
+                    const haystack = normalizeText(`${imovel.title} ${imovel.type} ${imovel.address} ${imovel.matricula}`);
+                    return haystack.includes(normQuery);
+                });
+
+                if (counterBadge) counterBadge.innerText = `${filteredImoveis.length} de ${appData.length}`;
+
+                if (filteredImoveis.length === 0) {
+                    renderEmptyFilterState(container, appData.length, 'imóvel');
+                    return;
+                }
+
+                filteredImoveis.forEach(imovel => {
                     const stat = calculateStatus(imovel);
                     const card = document.createElement('div');
                     card.className = `flex flex-col items-center justify-between p-4 sm:p-5 rounded-2xl bg-[#252525] border border-gray-800 hover:border-gray-700 transition shadow-lg relative group w-full`;
@@ -1095,8 +1206,25 @@
                 btnBack.classList.remove('hidden');
                 btnBack.classList.add('flex');
                 lblAdd.innerText = 'Nova Atividade';
+                if (searchInput) searchInput.placeholder = 'Pesquisar atividade por título...';
 
-                imovel.activities.forEach(act => {
+                const filteredActivities = imovel.activities.filter(act => {
+                    const stat = calculateStatus(act);
+                    const matchesStatus = statusFilter === 'ALL' || stat.text === statusFilter;
+                    if (!matchesStatus) return false;
+                    if (!normQuery) return true;
+
+                    return normalizeText(act.title).includes(normQuery);
+                });
+
+                if (counterBadge) counterBadge.innerText = `${filteredActivities.length} de ${imovel.activities.length}`;
+
+                if (filteredActivities.length === 0) {
+                    renderEmptyFilterState(container, imovel.activities.length, 'atividade');
+                    return;
+                }
+
+                filteredActivities.forEach(act => {
                     const stat = calculateStatus(act);
                     const card = document.createElement('div');
                     card.className = `flex flex-col items-center justify-between p-4 sm:p-5 rounded-2xl bg-[#252525] border border-gray-800 hover:border-gray-700 transition shadow-lg relative group w-full`;
@@ -1130,7 +1258,7 @@
                 if (!act) { navigateBack(); return; }
 
                 breadcrumb.innerHTML = `
-                    <span class="cursor-pointer hover:text-blue-400" onclick="currentLevel=1; renderView();">Imóveis</span>
+                    <span class="cursor-pointer hover:text-blue-400" onclick="currentLevel=1; resetFilters(); renderView();">Imóveis</span>
                     <i class="fa-solid fa-chevron-right text-[10px] text-gray-600"></i>
                     <span class="cursor-pointer hover:text-blue-400 truncate max-w-[100px] sm:max-w-[150px]" onclick="navigateBack()">${imovel.title}</span>
                     <i class="fa-solid fa-chevron-right text-[10px] text-gray-600"></i>
@@ -1141,8 +1269,25 @@
                 btnBack.classList.remove('hidden');
                 btnBack.classList.add('flex');
                 lblAdd.innerText = 'Novo Passo';
+                if (searchInput) searchInput.placeholder = 'Pesquisar passo por descrição ou observação...';
 
-                act.steps.forEach(step => {
+                const filteredSteps = act.steps.filter(step => {
+                    const matchesStatus = statusFilter === 'ALL' || step.status === statusFilter;
+                    if (!matchesStatus) return false;
+                    if (!normQuery) return true;
+
+                    const haystack = normalizeText(`${step.title} ${step.notes || ''}`);
+                    return haystack.includes(normQuery);
+                });
+
+                if (counterBadge) counterBadge.innerText = `${filteredSteps.length} de ${act.steps.length}`;
+
+                if (filteredSteps.length === 0) {
+                    renderEmptyFilterState(container, act.steps.length, 'passo');
+                    return;
+                }
+
+                filteredSteps.forEach(step => {
                     let statusClass = 'status-pendente';
                     let badgeClass = 'badge-pendente';
                     if (step.status === 'Concluído') { statusClass = 'status-concluido'; badgeClass = 'badge-concluido'; }
@@ -1184,16 +1329,19 @@
         function selectImovel(id) {
             selectedImovelId = id;
             currentLevel = 2;
+            resetFilters();
             renderView();
         }
 
         function selectActivity(id) {
             selectedActivityId = id;
             currentLevel = 3;
+            resetFilters();
             renderView();
         }
 
         function navigateBack() {
+            resetFilters();
             if (currentLevel === 3) {
                 currentLevel = 2;
                 selectedActivityId = null;
